@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2f6b4f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="粗利計算">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>買取粗利計算</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=BIZ+UDGothic:wght@400;700&display=swap">
+<style>
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); padding-bottom: env(safe-area-inset-bottom); }
+#rcpt { position: fixed; inset: 0; z-index: 1000; background: #fff; overflow: auto; -webkit-overflow-scrolling: touch; padding-top: env(safe-area-inset-top); }
+@media print {
+  @page { size: A4 portrait; margin: 16mm 14mm; }
+  body.printing > *:not(#rcpt) { display: none !important; }
+  body.printing { padding: 0 !important; background: #fff !important; }
+  #rcpt { position: static; overflow: visible; padding: 0; }
+}
+</style>
+<style>
+/* Layout: 買取明細書の形。上に取引情報、中央に品物の明細行、右（スマホは下）に集計 */
+:root {
+  --paper: #f3f5f2;
+  --sheet: #ffffff;
+  --ink: #1d2a3a;
+  --ink-soft: #566476;
+  --rule: #d5ddd8;
+  --rule-strong: #a9b8b0;
+  --accent: #b23a2a;
+  --accent-soft: #f6e4df;
+  --ok: #2f6b4f;
+  --ok-soft: #e1efe7;
+  --warn: #8a5a00;
+  --warn-soft: #fbf0d9;
+  --font-display: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-num: "BIZ UDGothic", "Hiragino Sans", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #141a20; --sheet: #1b232b; --ink: #e6ebef; --ink-soft: #9aa8b5;
+    --rule: #2c3741; --rule-strong: #43525f; --accent: #e8735f; --accent-soft: #3a2420;
+    --ok: #7cc8a0; --ok-soft: #1d3329; --warn: #e6b65c; --warn-soft: #3a2f17; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #141a20; --sheet: #1b232b; --ink: #e6ebef; --ink-soft: #9aa8b5;
+  --rule: #2c3741; --rule-strong: #43525f; --accent: #e8735f; --accent-soft: #3a2420;
+  --ok: #7cc8a0; --ok-soft: #1d3329; --warn: #e6b65c; --warn-soft: #3a2f17; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--paper); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.65; }
+.wrap { max-width: 1600px; margin: 0 auto; padding-inline: 16px; padding-block: 28px 64px; }
+header.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; border-bottom: 2px solid var(--ink); padding-bottom: 14px; }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(26px, 4vw, 34px); line-height: 1.25; margin: 0; text-wrap: balance; }
+.lede { margin: 6px 0 0; color: var(--ink-soft); max-width: 62ch; }
+.top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.btn { border: 1px solid var(--rule-strong); background: var(--sheet); color: var(--ink); border-radius: 6px; padding: 6px 14px; font-size: 14px; }
+.btn:hover { border-color: var(--ink); }
+.btn.primary { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 集計（粗利）はどの画面幅でも明細の上に置く */
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 22px; align-items: start; }
+
+.sheet { background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 14px 18px; border-bottom: 1px solid var(--rule-strong); align-items: center; }
+.meta label { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.meta input[type="date"], .meta input[type="text"] { border: 1px solid var(--rule-strong); border-radius: 4px; padding: 4px 8px; background: var(--paper); }
+.meta input[type="text"] { width: 9em; }
+.meta input.shop { width: 14em; }
+.meta input.cust { width: 11em; font-weight: 700; }
+.btn.receipt { border-color: var(--ok); color: var(--ok); font-weight: 700; }
+.receipt-msg { font-size: 12.5px; color: var(--ok); }
+.receipt-msg.err { color: var(--accent); }
+
+/* 明細 */
+.lines { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lines th { font-size: 11px; font-weight: 500; color: var(--ink-soft); text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--rule-strong); letter-spacing: .04em; white-space: nowrap; }
+.lines th.n, .lines td.n { text-align: right; }
+.lines td { padding: 5px 3px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+.lines td.no { color: var(--ink-soft); font-family: var(--font-num); width: 2.2em; text-align: center; }
+.lines select, .lines input { width: 100%; border: 1px solid transparent; border-radius: 4px; padding: 4px 4px; background: transparent; }
+.lines select:hover, .lines input:hover { border-color: var(--rule); }
+.lines select:focus, .lines input:focus { border-color: var(--ink); background: var(--paper); }
+.lines input.money { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; min-width: 5.2em; }
+.lines input.rate { text-align: right; font-family: var(--font-num); min-width: 3.6em; color: var(--accent); font-weight: 700; }
+.lines td.pct { position: relative; }
+.lines td.pct::after { content: "%"; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--ink-soft); pointer-events: none; }
+.lines td.pct input { padding-right: 20px; }
+.meta select, .meta input.rate-def { border: 1px solid var(--rule-strong); border-radius: 4px; padding: 4px 8px; background: var(--paper); }
+.meta input.rate-def { width: 4.5em; text-align: right; font-family: var(--font-num); }
+.meta .grp { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 10px; border: 1px dashed var(--rule-strong); border-radius: 6px; }
+.lines select.grade { min-width: 9em; font-weight: 700; }
+.lines select[data-f="kind"] { min-width: 10.2em; }
+.lines td.memo input { min-width: 7em; }
+.lines td.memo select.item { min-width: 15.2em; font-weight: 700; }
+.lines td.memo input.memo-sub { font-size: 12.5px; padding-block: 2px; color: var(--ink-soft); }
+.lines select.grade:disabled { color: var(--ink-soft); opacity: .5; }
+.lines td.qty { position: relative; }
+.lines td.qty input { padding-right: 18px; min-width: 4.8em; }
+.lines td.qty .unit { position: absolute; right: 6px; bottom: 50%; transform: translateY(50%); font-size: 12px; color: var(--ink-soft); pointer-events: none; }
+.lines td.sellv { font-weight: 700; }
+.lines td.sellv small { display: block; font-size: 11px; font-weight: 400; color: var(--ink-soft); white-space: normal; line-height: 1.35; max-width: 9.5em; margin-left: auto; }
+.lines td.ct small.ctg { display: block; text-align: right; padding-right: 6px; font-size: 11px; color: var(--ink-soft); min-height: 1em; font-family: var(--font-num); }
+.lines td.ct input { padding-right: 4px; min-width: 3.2em; flex: 1; }
+.lines td.ct .sw { display: flex; align-items: center; gap: 2px; }
+.lines td.ct select.su { width: 3.6em; min-width: 3.6em; flex: none; padding: 3px 2px; font-size: 12px; color: var(--ink-soft); border-color: var(--rule); }
+.lines td.ct select.su:disabled { opacity: .4; }
+.lines td.sellv small.warnmsg { color: var(--accent); }
+.lines input:disabled { color: var(--ink-soft); opacity: .5; }
+.lines input.stone { min-width: 4.6em; }
+.del-hint { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--rule-strong); font-size: 13px; color: var(--ink); background: var(--accent-soft); }
+.del-hint .x { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--accent); color: var(--accent); font-weight: 700; line-height: 1; }
+.del-hint button { margin-left: auto; }
+.rates { padding: 12px 18px; border-bottom: 1px solid var(--rule-strong); display: grid; gap: 8px; }
+.rates-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.rates-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.rates-head .ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
+.rates-head select { border: 1px solid var(--rule-strong); border-radius: 4px; padding: 4px 8px; background: var(--paper); }
+.rate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 6px 10px; }
+.rate-grid label { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 4px; font-size: 12px; color: var(--ink-soft); border: 1px solid var(--rule); border-radius: 4px; padding: 4px 6px 5px 8px; background: var(--paper); }
+.rate-grid label span { grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rate-grid input { width: 100%; font-size: 15px; border: 1px solid var(--rule-strong); border-radius: 4px; padding: 3px 6px; text-align: right; font-family: var(--font-num); font-weight: 700; color: var(--accent); background: var(--sheet); }
+.rate-grid label::after { content: "%"; font-size: 12px; color: var(--ink-soft); }
+.lines th.delh { text-align: center; color: var(--accent); }
+.lines td.del { text-align: center; }
+.lines td.del small { display: none; }
+.lines input.gram { text-align: right; font-family: var(--font-num); min-width: 3.6em; }
+.lines td.out { font-family: var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.neg { color: var(--accent); }
+.lines td.del button { border: 0; background: none; color: var(--ink-soft); font-size: 18px; line-height: 1; padding: 4px 6px; border-radius: 4px; }
+.lines td.del button:hover { color: var(--accent); background: var(--accent-soft); }
+.lines tr.flag td { background: var(--warn-soft); }
+.lines tfoot td { font-weight: 700; border-top: 1px solid var(--ink); border-bottom: 0; padding-block: 10px; }
+.tbl-wrap { overflow-x: auto; }
+.add-row { padding: 12px 18px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--rule); }
+.add-row span { font-size: 12.5px; color: var(--ink-soft); }
+
+/* スマホ：行をカードに */
+@media (max-width: 700px) {
+  .lines { font-size: 15px; }
+  .lines td.sellv small { max-width: none; margin-left: 0; }
+  .lines td.sellv small { white-space: normal; }
+  .lines td.qty .unit { bottom: 8px; transform: none; }
+  .lines td.pct::after { top: auto; bottom: 8px; transform: none; }
+  .lines thead { display: none; }
+  .lines, .lines tbody, .lines tfoot { display: block; }
+  .lines tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; padding: 12px 14px; border-bottom: 1px solid var(--rule-strong); position: relative; }
+  .lines tbody td { border: 0; padding: 0; }
+  .lines tbody td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--ink-soft); }
+  .lines td.no { position: absolute; top: 10px; left: 6px; width: auto; }
+  .lines td.kind { grid-column: span 1; }
+  .lines td.memo { grid-column: 1 / -1; }
+  .lines td.memo select.item, .lines td.memo input { min-width: 0; }
+  .lines select[data-f="kind"], .lines select.grade { min-width: 0; }
+  .lines td.kind { padding-left: 18px; }
+  .lines td.del { position: absolute; top: 6px; right: 6px; }
+  .lines td.del button { display: flex; align-items: center; gap: 4px; }
+  .lines td.del small { display: inline; font-size: 11px; }
+  .lines td.out { text-align: left; }
+  .lines tfoot tr { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 14px; gap: 4px 10px; }
+  .lines tfoot td { border: 0; padding: 0; text-align: left; }
+  .lines tfoot td:empty { display: none; }
+}
+
+aside.sum { order: -1; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 900px) {
+  /* 粗利パネルは左に大きな粗利、右に合計と消費税を並べて高さを抑える */
+  .panel.gross { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .panel.gross .hero { grid-row: 1 / span 3; border-bottom: 0; border-right: 1px solid var(--rule-strong); display: flex; flex-direction: column; justify-content: center; }
+  .panel.gross details.tax { grid-column: 2; border-top: 0; }
+}
+.panel { background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: 4px; overflow: hidden; }
+.panel h2 { font-family: var(--font-display); font-weight: 600; font-size: 15px; margin: 0; padding: 9px 14px; border-bottom: 1px solid var(--rule-strong); }
+.kv { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 8px; padding: 6px 14px; border-bottom: 1px solid var(--rule); align-items: baseline; }
+.kv:last-child { border-bottom: 0; }
+.kv .k { font-size: 12.5px; }
+.kv .k small { display: block; font-size: 11.5px; color: var(--ink-soft); }
+.kv .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; text-align: right; font-size: 13.5px; }
+.kv.big .v { font-size: 22px; }
+.kv.big { background: var(--paper); }
+.hero { padding: 12px 14px 12px; background: var(--ok-soft); border-bottom: 1px solid var(--rule-strong); }
+.hero .lbl { font-size: 12px; font-weight: 700; color: var(--ok); letter-spacing: .04em; }
+.hero .amt { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 32px; font-weight: 700; line-height: 1.15; color: var(--ok); margin-top: 2px; }
+.hero .amt.neg { color: var(--accent); }
+.hero .rate { font-size: 12.5px; color: var(--ink); margin-top: 2px; }
+.hero .rate b { font-family: var(--font-num); font-size: 15px; }
+.bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 12px; background: var(--rule); }
+.bar span:first-child { background: var(--rule-strong); }
+.bar span:last-child { background: var(--ok); }
+.bar-legend { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-soft); margin-top: 4px; gap: 8px; }
+details.tax { border-top: 1px solid var(--rule-strong); }
+details.tax summary { cursor: pointer; padding: 8px 16px; font-size: 12px; color: var(--ink-soft); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none; flex-wrap: wrap; }
+details.tax summary::-webkit-details-marker { display: none; }
+details.tax summary::before { content: "▸"; margin-right: 6px; }
+details.tax[open] summary::before { content: "▾"; }
+details.tax summary span:first-child { flex: 1; }
+details.tax summary b { font-family: var(--font-num); font-weight: 400; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+details.tax summary small { flex-basis: 100%; text-align: right; font-size: 11px; }
+details.tax .kv.taxbig .v { font-weight: 700; }
+details.tax .kv .k, details.tax .kv .v { font-size: 12px; }
+details.tax .kv { padding-block: 5px; }
+details.tax .seg button { font-size: 12px; padding-block: 4px; }
+.lines td.gain { font-weight: 700; font-size: 14px; color: var(--ok); }
+.lines td.gain.neg { color: var(--accent); }
+.lines td.gain small.nt { display: block; font-size: 11px; font-weight: 400; color: var(--ink-soft); }
+.lines tfoot td#f_gain { font-size: 15px; color: var(--ok); }
+.seg { display: flex; border: 1px solid var(--rule-strong); border-radius: 6px; overflow: hidden; margin: 10px 16px; }
+.seg button { flex: 1; border: 0; background: var(--sheet); padding: 6px 8px; font-size: 13px; color: var(--ink-soft); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
+.checks { padding: 8px 14px 10px; display: grid; gap: 6px; font-size: 12.5px; line-height: 1.5; }
+.checks label { display: flex; gap: 8px; align-items: flex-start; }
+.checks input { margin-top: 5px; }
+.alert { margin: 0 14px 12px; padding: 8px 10px; line-height: 1.5; border-left: 4px solid var(--warn); background: var(--warn-soft); font-size: 12px; border-radius: 0 4px 4px 0; }
+.alert.ok { border-left-color: var(--ok); background: var(--ok-soft); }
+.notes { margin-top: 32px; font-size: 13px; color: var(--ink-soft); border-top: 1px solid var(--rule-strong); padding-top: 16px; display: grid; gap: 6px; max-width: 82ch; }
+.notes p { margin: 0; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>買取粗利計算</h1>
+      <p class="lede">お客様1人分の買取を品物ごとに入力すると、この買取でいくら儲かるか（粗利）が出ます。単価と重量・個数から売却額を出し、提示率（売価の何%で買い取るか）から提示額を出します。提示額を直接入れると提示率が逆算されます。</p>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="btn-sample" type="button">例（貴金属10点）を入れる</button>
+      <button class="btn" id="btn-new" type="button">新しい買取を始める</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <main class="sheet">
+      <div class="meta">
+        <label for="m_cust">お客様名 <input type="text" id="m_cust" class="cust" autocomplete="off" placeholder="お名前">様</label>
+        <label for="m_date">買取日 <input type="date" id="m_date"></label>
+        <label for="m_shop">店名（控えに印字） <input type="text" id="m_shop" class="shop" autocomplete="off" placeholder="例：おたからや ○○店"></label>
+      </div>
+      <div class="rates">
+        <div class="rates-head">
+          <h3>品目ごとの標準提示率</h3>
+          <div class="ctl">
+            <label for="m_round">端数 <select id="m_round"><option value="1">1円単位</option><option value="10">10円未満切捨て</option><option value="100">100円未満切捨て</option><option value="1000">1,000円未満切捨て</option></select></label>
+            <button class="btn" id="btn-apply" type="button">全行に適用</button>
+          </div>
+        </div>
+        <div class="rate-grid" id="rate_grid"></div>
+      </div>
+      <div class="del-hint" id="del_hint" hidden>
+        <span class="x" aria-hidden="true">×</span>
+        <span id="del_msg"></span>
+        <button class="btn" id="btn-undo" type="button">元に戻す</button>
+      </div>
+      <div class="tbl-wrap">
+        <table class="lines">
+          <thead>
+            <tr>
+              <th>#</th><th>品目</th><th>品位</th><th>品名・メモ</th><th class="n">単価</th><th class="n">重量<br>個数</th><th class="n">石の重量</th><th class="n">石の価格</th>
+              <th class="n">売却額</th><th class="n">提示率</th><th class="n">提示額</th><th class="n">粗利</th><th class="delh">消去</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+          <tfoot>
+            <tr>
+              <td></td><td>合計</td><td></td><td id="f_count"></td><td></td><td></td><td></td><td></td>
+              <td class="out" id="f_sell"></td><td class="out" id="f_rate"></td><td class="out" id="f_buy"></td><td class="out" id="f_gain"></td><td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="add-row">
+        <button class="btn primary" id="btn-add" type="button">＋ 品物を追加</button>
+        <button class="btn receipt" id="btn-receipt" type="button" hidden>お客様控えを保存（印刷用）</button>
+        <span class="receipt-msg" id="receipt_msg" role="status"></span>
+        <span>金額はすべて税込。売却額 ＝ 単価 × 重量・個数（貴金属は石の重量を引いた地金のg × g単価 ＋ 石の価格、それ以外は1点の単価×点数）。粗利 ＝ 売却額 − 提示額。</span>
+      </div>
+    </main>
+
+    <aside class="sum">
+      <div class="panel gross">
+        <div class="hero">
+          <div class="lbl">この買取の粗利</div>
+          <div class="amt" id="s_gain"></div>
+          <div class="rate">粗利率 <b id="s_gain_rate"></b><span id="s_count"></span></div>
+          <div class="bar" aria-hidden="true"><span id="bar_buy"></span><span id="bar_gain"></span></div>
+          <div class="bar-legend"><span>提示額</span><span>粗利</span></div>
+        </div>
+        <div class="kv"><span class="k">売却額の合計<small>見込み</small></span><span class="v" id="s_sell"></span></div>
+        <div class="kv"><span class="k">提示額の合計<small id="s_buy_k">お客様へのお支払い</small></span><span class="v" id="s_buy"></span></div>
+        <details class="tax" id="taxbox">
+        <summary><span>消費税の目安</span><b id="s_tax_sum"></b><small id="s_net_sum"></small></summary>
+        <div class="seg" role="group" aria-label="課税方式">
+          <button type="button" data-m="honsoku" aria-pressed="true">本則課税</button>
+          <button type="button" data-m="kani1" aria-pressed="false">簡易・第1種</button>
+          <button type="button" data-m="kani2" aria-pressed="false">簡易・第2種</button>
+        </div>
+        <div class="kv"><span class="k">売却額にかかる消費税<small>売却額 × 10/110</small></span><span class="v" id="s_out"></span></div>
+        <div class="kv"><span class="k" id="s_credit_k">差し引ける消費税<small>買取額 × 10/110（古物商特例）</small></span><span class="v" id="s_credit"></span></div>
+        <div class="kv taxbig"><span class="k">納める消費税の目安</span><span class="v" id="s_tax"></span></div>
+        <div class="kv"><span class="k">税引き後の粗利<small id="s_net_k">粗利 − 納める消費税</small></span><span class="v" id="s_net"></span></div>
+        </details>
+      </div>
+
+    </aside>
+  </div>
+
+  <div class="notes">
+    <p>品目ごとの標準提示率は、品物を追加したときと品目を変えたときに自動で入ります。率を変えたあと「全行に適用」を押すと、すべての行が品目ごとの率で計算し直されます。初期値は仮の数字なので、お店の基準に合わせて変えてください。</p>
+    <p>品目が「貴金属」のときは、品名をアクセサリーの種類と石付き／石無しから選びます（喜平などの細かい内容は下のメモ欄へ）。「ブランド品」のときは、バッグ・財布・小物・アクセサリー・アパレルから選び、ブランド名や型番は下のメモ欄に書きます。石付きを選んだときだけ石の重量・石の価格を入力できます。</p>
+    <p>石付きの貴金属は、重量に石込みの全体の重さ、石の重量に石だけの重さを入れます。単位は行ごとに ct と g から選べ、ct のときは 1ct ＝ 0.2g でグラムに換算します。全体の重さから石の重さを差し引いた地金の重さで計算します。石だけで値段がつく場合は石の価格を入れると、地金の額に足して売却額にします。</p>
+    <p>品位は品目が「貴金属」のときだけ選べます。単価は品位ごとの1gあたりの売却単価を入れてください（K18の行にはK18のg単価）。貴金属以外は1点あたりの売却単価と点数を入れます。</p>
+    <p>消費税の申告は課税期間（1年）の合計で計算します。ここで出す1件ごとの額は「この買取でどのくらい税金がかかるか」をつかむための目安で、申告額とは端数処理の分だけずれます。</p>
+    <p>本則課税：売却額の消費税から、古物商特例で買取額の消費税を全額差し引きます。簡易課税：売却額の消費税にみなし仕入率（業者への売却は第1種90%、店頭販売は第2種80%）を掛けた額を差し引きます。簡易課税では買取額は計算に使いません。</p>
+    <p>品目「貴金属」で品位に「インゴット」を選んだ品物は地金（インゴット）として扱います。「金券類（非課税）」（商品券・ギフトカード・乗車券など）の売買は非課税なので消費税を計算しません。切手・印紙・はがきは郵便局以外での売買が課税になるため「切手・印紙」で入力してください（課税として計算します）。古銭・記念硬貨など収集品として売買するものは課税、外国通貨の両替は非課税です。お酒を販売するには酒類販売業免許が必要です。</p>
+    <p>お客様名はお客様控え（買取明細書）に印字するためのものです。住所などは帳簿（古物台帳）に記載してください。入力した内容はこのブラウザにだけ保存され、「新しい買取を始める」を押すとお客様名と明細は消えます（店名と提示率は残ります）。</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  const KINDS = ["貴金属", "ブランド品", "時計", "金券類（非課税）", "切手・印紙", "カメラ", "古銭・通貨", "お酒", "その他"];
+  const OLD_METALS = new Set(["金製品", "プラチナ製品", "銀製品", "金地金", "プラチナ地金"]);
+  // 金券類（商品券・ギフトカードなど）の売買は非課税
+  const NONTAX = new Set(["金券類（非課税）"]);
+  // 貴金属のうち、品名に「インゴット」「地金」とあるものを地金として扱う
+  // 貴金属の品名：アクセサリーの種類 × 石付き／石無し
+  const ACCESSORIES = ["ネックレス", "チェーン", "ペンダントトップ", "ブレスレット", "バングル", "リング", "ピアス", "イヤリング", "ブローチ", "その他"];
+  const NO_STONE_ITEMS = ["コイン・メダル", "インゴット"];
+  const ITEM_GROUPS = [
+    ["石無し", ACCESSORIES.map(a => a + "（石無し）").concat(NO_STONE_ITEMS)],
+    ["石付き", ACCESSORIES.map(a => a + "（石付き）")],
+  ];
+  const hasStone = l => l.kind === "貴金属" && /（石付き）/.test(l.item || "");
+  const isBullion = l => l.kind === "貴金属" && (/インゴット/.test(l.grade || "") || /インゴット/.test(l.item || "") || /インゴット|地金/.test(l.memo || ""));
+  // ブランド品の品名
+  const BRAND_ITEMS = ["バッグ", "財布", "小物", "アクセサリー", "アパレル"];
+  // 品名を選ぶ品目と、そのときの選択肢・初期値・メモ欄の例
+  const ITEM_LISTS = {
+    "貴金属": { groups: ITEM_GROUPS, first: "ネックレス（石無し）", hint: "メモ（喜平など）" },
+    "ブランド品": { groups: [["", BRAND_ITEMS]], first: "バッグ", hint: "メモ（ブランド名・型番など）" },
+  };
+  const hasItemList = l => !!ITEM_LISTS[l.kind];
+  const itemLabel = l => hasItemList(l) ? [l.item, l.memo].filter(Boolean).join(" ") : l.memo;
+  function guessItem(l) {
+    const t = l.memo || "", st = (l.stoneCt > 0 || l.stoneP > 0 || /ダイヤ|石付/.test(t)) ? "（石付き）" : "（石無し）";
+    if (/インゴット|地金/.test(t)) return "インゴット";
+    if (/コイン|メダル|小判/.test(t)) return "コイン・メダル";
+    const hit = ACCESSORIES.find(a => a !== "その他" && t.includes(a.replace("トップ", "")));
+    if (/ペンダント/.test(t)) return "ペンダントトップ" + st;
+    return (hit || "その他") + st;
+  }
+  const GRADES = [["金", ["K24", "K22", "K21.6", "K20", "K18", "K18WG", "K14", "K14WG", "K10", "K9", "K24 インゴット"]],
+                  ["プラチナ", ["Pt1000", "Pt950", "Pt900", "Pt850", "Pt・Pm", "Pt1000 インゴット"]],
+                  ["銀", ["SV1000", "SV925", "SV"]],
+                  ["コンビ", ["K18/Pt900", "K18/Pt850"]]];
+  const isMetal = l => l.kind === "貴金属";
+  const unitOf = l => isMetal(l) ? "g" : "点";
+  // 貴金属：地金の重量 ＝ 重量 − 石の重量、売却額 ＝ 単価 × 地金の重量 ＋ 石の価格
+  // それ以外：売却額 ＝ 単価 × 個数
+  // 石の重量はカラットで入力し、1ct ＝ 0.2g でグラムに換算する
+  const CT_G = 0.2;
+  // 石の重量は行ごとに ct か g を選ぶ（stoneCt に数値、stoneU に単位。初期値は ct）
+  const stoneUnit = l => l.stoneU === "g" ? "g" : "ct";
+  const stoneG = l => hasStone(l) ? +(((l.stoneCt || 0) * (stoneUnit(l) === "g" ? 1 : CT_G)).toFixed(4)) : 0;
+  const netG = l => Math.max(0, (l.qty || 0) - stoneG(l));
+  const metalOf = l => Math.floor((l.price || 0) * (isMetal(l) ? netG(l) : (l.qty || 0)));
+  const stoneOf = l => hasStone(l) ? Math.round(l.stoneP || 0) : 0;
+  const sellOf = l => metalOf(l) + stoneOf(l);
+  // [品目, 品位, 品名（貴金属）, メモ, 単価, 重量・個数, 提示率, 石の重量(ct), 石の価格]（例の数字）
+  const SAMPLE = [
+    ["貴金属", "K18", "ネックレス（石無し）", "喜平", 18000, 20.3, 93],
+    ["貴金属", "K18", "リング（石付き）", "メレダイヤ", 18000, 4.2, 93, 0.3, 0],
+    ["貴金属", "K24", "ペンダントトップ（石無し）", "小判型", 24000, 7.5, 95],
+    ["貴金属", "K14", "ブレスレット（石無し）", "", 14000, 6.2, 92],
+    ["貴金属", "Pt850", "ネックレス（石無し）", "喜平", 7100, 15.0, 93],
+    ["貴金属", "Pt900", "リング（石付き）", "立爪ダイヤ 0.5ct", 7600, 4.0, 92, 0.5, 30000],
+    ["貴金属", "SV925", "ネックレス（石無し）", "", 250, 18.0, 80],
+    ["貴金属", "K24 インゴット", "インゴット", "5g", 24200, 5, 97],
+    ["時計", "", "", "腕時計 K18ケース", 182000, 1, 90],
+    ["金券類（非課税）", "", "", "百貨店商品券 1万円", 9700, 5, 96],
+  ];
+  const KEY = "kobutsu-kaitori-v1";
+  const $ = id => document.getElementById(id);
+  const fmt = n => (n < 0 ? "−" : "") + Math.abs(Math.round(n)).toLocaleString("ja-JP");
+  const yen = n => fmt(n) + "円";
+  const parse = s => { const v = Number(String(s).replace(/[^\d.]/g, "")); return isFinite(v) ? v : 0; };
+  const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+  // 品目ごとの標準提示率（初期値）
+  const DEFAULT_RATES = { "貴金属": 93, "ブランド品": 70, "時計": 75, "金券類（非課税）": 96, "切手・印紙": 80,
+    "カメラ": 60, "古銭・通貨": 80, "お酒": 70, "その他": 60 };
+  let state = { date: today(), mode: "honsoku", rates: { ...DEFAULT_RATES }, round: 100, lines: [], checks: {} };
+  const defRate = kind => { const v = (state.rates || {})[kind]; return v === undefined ? (DEFAULT_RATES[kind] ?? 90) : v; };
+
+  function load() {
+    try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.lines) && (s.rate !== undefined || s.rates)) { s.lines.forEach(l => { if (l.stoneG !== undefined) { if (l.stoneCt === undefined) l.stoneCt = +(l.stoneG / 0.2).toFixed(3); delete l.stoneG; } });
+      s.lines.forEach(l => {
+        if (l.kind === "貴金属" && !l.item) l.item = guessItem(l);
+        if (l.kind === "ブランド品" && !l.item) {
+          const t = l.memo || "";
+          l.item = /財布|ウォレット/.test(t) ? "財布" : /バッグ|鞄|かばん|トート|ポーチ/.test(t) ? "バッグ"
+            : /服|コート|ジャケット|シャツ|ニット|スカート|パンツ|靴/.test(t) ? "アパレル" : /ネックレス|リング|指輪|ピアス|イヤリング|ブレスレット|バングル|ブローチ|アクセサリー/.test(t) ? "アクセサリー"
+            : /キー|ケース|ベルト|スカーフ|ネクタイ|小物/.test(t) ? "小物" : "バッグ";
+        }
+        // なくした品名（アンクレット、カフス・タイピン）は「その他」に移し、元の名前はメモに残す
+        const old = /^(アンクレット|カフス・タイピン)(（石.+）)$/.exec(l.item || "");
+        if (old) { l.item = "その他" + old[2]; l.memo = [old[1], l.memo].filter(Boolean).join(" "); }
+      });
+      if (!s.rates) { s.rates = { ...DEFAULT_RATES, "貴金属": s.rate }; delete s.rate; } s.lines.forEach(l => { if (l.kind === "金券類") l.kind = "金券類（非課税）"; if (OLD_METALS.has(l.kind)) { if (/地金/.test(l.kind) && !/インゴット|地金/.test(l.memo || "")) l.memo = ("地金 " + (l.memo || "")).trim(); l.kind = "貴金属"; }
+        if (l.price === undefined) {
+          const m = /^(K\d+(?:\.\d)?(?:WG)?|Pt\d+|SV\d+)\s*/.exec(l.memo || "");
+          l.grade = l.kind === "貴金属" && m ? m[1] : "";
+          if (m && l.grade) l.memo = l.memo.slice(m[0].length);
+          const byGram = l.kind === "貴金属" && l.g > 0;
+          l.qty = byGram ? l.g : 1; l.price = byGram ? Math.round(l.sell / l.g) : l.sell; l.sell = sellOf(l);
+        } }); state = s; } else sample(); }
+    catch (e) { sample(); }
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function sample() {
+    state = { date: today(), shop: (state && state.shop) || "", mode: "honsoku", rates: { ...DEFAULT_RATES }, round: 100, checks: {},
+      lines: SAMPLE.map(([kind, grade, item, memo, price, qty, rate, stoneCt = 0, stoneP = 0]) => ({ kind, grade, item, memo, price, qty, rate, stoneCt, stoneP, sell: 0, buy: 0 })) };
+    state.lines.forEach(l => { l.sell = sellOf(l); l.buy = offer(l); });
+  }
+  const blank = () => ({ kind: "貴金属", grade: "K18", item: "ネックレス（石無し）", memo: "", price: 0, qty: 0, buy: 0, sell: 0, rate: defRate("貴金属") });
+  const rateText = l => (l.rate || l.rate === 0) ? String(+(+l.rate).toFixed(1)) : "";
+  // 提示額 = 売却額 × 提示率（端数切捨て）
+  const offer = l => { const u = +state.round || 1; return Math.floor(l.sell * l.rate / 100 / u) * u; };
+
+  function render() {
+    $("m_date").value = state.date || "";
+    $("m_cust").value = state.cust || "";
+    $("m_shop").value = state.shop || "";
+    $("rate_grid").innerHTML = KINDS.map((k, i) =>
+      `<label for="rdef_${i}"><span>${k}</span><input id="rdef_${i}" data-kind="${k}" inputmode="decimal" value="${String(defRate(k))}" autocomplete="off"></label>`).join("");
+    $("m_round").value = String(state.round || 1);
+    $("rows").innerHTML = state.lines.map((l, i) => `
+      <tr data-i="${i}">
+        <td class="no">${i + 1}</td>
+        <td class="kind" data-l="品目"><select data-f="kind" id="kind_${i}" aria-label="品目">${KINDS.map(k => `<option${k === l.kind ? " selected" : ""}>${k}</option>`).join("")}</select></td>
+        <td data-l="品位"><select class="grade" data-f="grade" id="grade_${i}" aria-label="品位"${isMetal(l) ? "" : " disabled"}>${gradeOptions(l)}</select></td>
+        <td class="memo" data-l="品名・メモ">${hasItemList(l)
+          ? `<select class="item" data-f="item" id="item_${i}" aria-label="品名">${itemOptions(l)}</select><input class="memo-sub" data-f="memo" id="memo_${i}" value="${esc(l.memo)}" placeholder="${ITEM_LISTS[l.kind].hint}" aria-label="メモ" autocomplete="off">`
+          : `<input data-f="memo" id="memo_${i}" value="${esc(l.memo)}" aria-label="品名・メモ" autocomplete="off">`}</td>
+        <td data-l="${isMetal(l) ? "単価（1gあたり）" : "単価（1点あたり）"}"><input class="money" data-f="price" id="price_${i}" inputmode="decimal" value="${fmt(l.price)}" aria-label="単価" autocomplete="off"></td>
+        <td class="qty" data-l="重量・個数"><input class="gram" data-f="qty" id="qty_${i}" inputmode="decimal" value="${l.qty ? l.qty : ""}" aria-label="重量・個数" autocomplete="off"><span class="unit">${unitOf(l)}</span></td>
+        <td class="qty ct" data-l="石の重量"><div class="sw"><input class="gram" data-f="stoneCt" id="stoneCt_${i}" inputmode="decimal" value="${hasStone(l) && l.stoneCt ? l.stoneCt : ""}" placeholder="${hasStone(l) ? "" : "—"}" aria-label="石の重量"${hasStone(l) ? "" : " disabled"} autocomplete="off"><select class="su" data-f="stoneU" id="stoneU_${i}" aria-label="石の重量の単位"${hasStone(l) ? "" : " disabled"}><option value="ct"${stoneUnit(l) === "ct" ? " selected" : ""}>ct</option><option value="g"${stoneUnit(l) === "g" ? " selected" : ""}>g</option></select></div><small class="ctg" id="ctg_${i}"></small></td>
+        <td data-l="石の価格"><input class="money stone" data-f="stoneP" id="stoneP_${i}" inputmode="numeric" value="${hasStone(l) && l.stoneP ? fmt(l.stoneP) : ""}" placeholder="${hasStone(l) ? "" : "—"}" aria-label="石の価格"${hasStone(l) ? "" : " disabled"} autocomplete="off"></td>
+        <td class="out sellv" data-l="売却額（自動）" id="sell_${i}"></td>
+        <td class="pct" data-l="提示率"><input class="rate" data-f="rate" id="rate_${i}" inputmode="decimal" value="${rateText(l)}" aria-label="提示率" autocomplete="off"></td>
+        <td data-l="買取額（提示額）"><input class="money" data-f="buy" id="buy_${i}" inputmode="numeric" value="${fmt(l.buy)}" aria-label="買取額" autocomplete="off"></td>
+        <td class="out gain" data-l="粗利" id="gain_${i}"></td>
+        <td class="del"><button type="button" data-del="${i}" aria-label="${i + 1}行目を消去">×<small>消去</small></button></td>
+      </tr>`).join("");
+    document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === state.mode ? "true" : "false"));
+      calc();
+  }
+  function itemOptions(l) {
+    const opts = list => list.map(v => `<option${v === l.item ? " selected" : ""}>${v}</option>`).join("");
+    return ITEM_LISTS[l.kind].groups.map(([label, list]) => label ? `<optgroup label="${label}">${opts(list)}</optgroup>` : opts(list)).join("");
+  }
+  function gradeOptions(l) {
+    if (!isMetal(l)) return '<option value="">—</option>';
+    return '<option value="">選択</option>' + GRADES.map(([label, list]) => `<optgroup label="${label}">${list.map(g =>
+      `<option${g === l.grade ? " selected" : ""}>${g}</option>`).join("")}</optgroup>`).join("");
+  }
+  function esc(s) { return String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  // 1品ごとの納める消費税（目安）
+  function lineTax(l) {
+    if (NONTAX.has(l.kind)) return 0;
+    const out = l.sell * 10 / 110;
+    if (state.mode === "honsoku") {
+      return out - l.buy * 10 / 110;
+    }
+    return out * (1 - (state.mode === "kani1" ? 0.9 : 0.8));
+  }
+
+  function calc() {
+    let buy = 0, sell = 0, tax = 0, taxable = 0;
+    state.lines.forEach((l, i) => {
+      const gain = l.sell - l.buy, t = lineTax(l);
+      buy += l.buy; sell += l.sell; tax += t;
+      if (!NONTAX.has(l.kind)) taxable += l.sell;
+      const se = $("sell_" + i), over = hasStone(l) && stoneG(l) > 0 && stoneG(l) >= (l.qty || 0);
+      $("ctg_" + i).textContent = hasStone(l) && l.stoneCt ? (stoneUnit(l) === "ct" ? `＝ ${stoneG(l)}g` : `＝ ${+(stoneG(l) / CT_G).toFixed(3)}ct`) : "";
+      let sub = "";
+      if (over) sub = '<small class="warnmsg">石の重量が全体の重量以上です</small>';
+      else if (isMetal(l) && (hasStone(l) && (l.stoneCt > 0 || l.stoneP > 0))) sub = `<small>地金 ${+netG(l).toFixed(2)}g ${yen(metalOf(l))}${stoneOf(l) ? ` ＋ 石 ${yen(stoneOf(l))}` : ""}</small>`;
+      se.innerHTML = (l.sell ? yen(l.sell) : "—") + sub;
+      const g = $("gain_" + i);
+      g.innerHTML = l.sell ? yen(gain) + (NONTAX.has(l.kind) ? '<small class="nt">非課税</small>' : "") : "—"; g.classList.toggle("neg", gain < 0 && l.sell > 0);
+    });
+    const gain = sell - buy;
+    const out = taxable * 10 / 110;
+    const credit = out - tax;
+    $("f_count").textContent = `${state.lines.length}点`;
+    $("f_rate").textContent = sell ? `平均 ${(buy / sell * 100).toFixed(1)}%` : "—";
+    $("f_buy").textContent = yen(buy); $("f_sell").textContent = yen(sell);
+    $("f_gain").textContent = yen(gain);
+    $("s_buy").textContent = yen(buy);
+    $("s_buy_k").textContent = sell ? `お客様へのお支払い・売却額の ${(buy / sell * 100).toFixed(1)}%` : "お客様へのお支払い"; $("s_sell").textContent = yen(sell);
+    $("s_gain").textContent = yen(gain);
+    $("s_gain").classList.toggle("neg", gain < 0);
+    $("s_gain_rate").textContent = sell ? (gain / sell * 100).toFixed(1) + "%" : "—";
+    $("s_count").textContent = `（${state.lines.length}点）`;
+    const bp = sell > 0 ? Math.min(100, Math.max(0, buy / sell * 100)) : 100;
+    $("bar_buy").style.width = bp + "%"; $("bar_gain").style.width = (100 - bp) + "%";
+    $("s_tax_sum").textContent = yen(Math.floor(tax));
+    $("s_net_sum").textContent = `税引き後の粗利 ${yen(gain - Math.floor(tax))}`;
+    $("s_out").textContent = yen(Math.floor(out));
+    $("s_credit").textContent = "−" + yen(Math.floor(credit));
+    $("s_credit_k").innerHTML = state.mode === "honsoku"
+      ? "差し引ける消費税<small>買取額 × 10/110（古物商特例）</small>"
+      : `差し引ける消費税<small>売却額の税 × みなし仕入率 ${state.mode === "kani1" ? "90" : "80"}%</small>`;
+    $("s_tax").textContent = yen(Math.floor(tax));
+    $("s_net").textContent = yen(gain - Math.floor(tax));
+    $("s_net_k").textContent = sell ? `粗利 − 納める消費税・売却額の ${((gain - Math.floor(tax)) / sell * 100).toFixed(1)}%` : "粗利 − 納める消費税";
+
+    save();
+  }
+
+  // 入力
+  $("rows").addEventListener("input", e => {
+    const el = e.target, tr = el.closest("tr"); if (!tr) return;
+    const l = state.lines[+tr.dataset.i], f = el.dataset.f;
+    if (f === "grade" || f === "kind" || f === "item" || f === "stoneU") return;
+    l[f] = (f === "buy" || f === "stoneP") ? Math.round(parse(el.value)) : (f === "price" || f === "qty" || f === "rate" || f === "stoneCt") ? parse(el.value) : el.value;
+    const i = tr.dataset.i;
+    if (f === "price" || f === "qty" || f === "stoneCt" || f === "stoneP") l.sell = sellOf(l);
+    if (f === "price" || f === "qty" || f === "stoneCt" || f === "stoneP" || f === "rate") { l.buy = offer(l); $("buy_" + i).value = fmt(l.buy); }
+    if (f === "buy") { l.rate = l.sell > 0 ? +(l.buy / l.sell * 100).toFixed(1) : l.rate; $("rate_" + i).value = rateText(l); }
+    calc();
+  });
+  $("rows").addEventListener("change", e => {
+    const el = e.target;
+    const tr = el.closest("tr"); if (!tr) return;
+    const l = state.lines[+tr.dataset.i];
+    if (el.dataset.f === "kind") {
+      l.kind = el.value;
+      if (!isMetal(l)) { l.grade = ""; l.stoneCt = 0; l.stoneP = 0; } else if (!l.grade) l.grade = "K18";
+      // 品目を変えたら、その品目の品名の初期値に入れ替える
+      l.item = hasItemList(l) ? ITEM_LISTS[l.kind].first : "";
+      l.sell = sellOf(l);
+      l.rate = defRate(l.kind); l.buy = offer(l);
+      render(); $("kind_" + tr.dataset.i).focus();
+    }
+    if (el.dataset.f === "grade") { l.grade = el.value; calc(); }
+    if (el.dataset.f === "stoneU") {
+      l.stoneU = el.value; l.sell = sellOf(l); l.buy = offer(l);
+      $("buy_" + tr.dataset.i).value = fmt(l.buy); calc();
+    }
+    if (el.dataset.f === "item") {
+      l.item = el.value;
+      if (!hasStone(l)) { l.stoneCt = 0; l.stoneP = 0; }
+      l.sell = sellOf(l); l.buy = offer(l);
+      render(); $("item_" + tr.dataset.i).focus();
+    }
+  });
+  $("rows").addEventListener("focusout", e => {
+    const el = e.target; if (el.classList.contains("money")) el.value = (el.classList.contains("stone") && !parse(el.value)) ? "" : fmt(parse(el.value));
+  });
+  $("rows").addEventListener("focusin", e => {
+    const el = e.target; if (el.classList.contains("money")) { if (!parse(el.value)) el.value = ""; else el.select(); }
+  });
+  $("rows").addEventListener("click", e => {
+    const b = e.target.closest("[data-del]"); if (!b) return;
+    const idx = +b.dataset.del, removed = state.lines.splice(idx, 1)[0];
+    lastDeleted = { idx, line: removed };
+    if (!state.lines.length) state.lines.push(blank());
+    render();
+    $("del_msg").textContent = `${idx + 1}行目「${itemLabel(removed) || removed.kind}」を消去しました。`;
+    $("del_hint").hidden = false;
+  });
+  let lastDeleted = null;
+  function resetHint() {
+    lastDeleted = null; $("del_hint").hidden = true;
+  }
+  $("btn-undo").addEventListener("click", () => {
+    if (!lastDeleted) return;
+    const only = state.lines.length === 1 && !state.lines[0].memo && !state.lines[0].sell;
+    if (only) state.lines = [];
+    state.lines.splice(lastDeleted.idx, 0, lastDeleted.line);
+    resetHint(); render();
+  });
+  $("btn-add").addEventListener("click", () => { resetHint(); state.lines.push(blank()); render(); $("kind_" + (state.lines.length - 1)).focus(); });
+  $("btn-sample").addEventListener("click", () => { resetHint(); sample(); render(); });
+  $("btn-new").addEventListener("click", () => {
+    resetHint(); $("receipt_msg").textContent = "";
+    state = { date: today(), shop: state.shop, mode: state.mode, rates: { ...state.rates }, round: state.round, checks: {}, lines: [] }; state.lines.push(blank()); render();
+  });
+  $("rate_grid").addEventListener("input", e => { const k = e.target.dataset.kind; if (!k) return; state.rates[k] = parse(e.target.value); save(); });
+  $("m_round").addEventListener("change", e => { state.round = +e.target.value; state.lines.forEach(l => { l.buy = offer(l); }); render(); });
+  $("btn-apply").addEventListener("click", () => { state.lines.forEach(l => { l.rate = defRate(l.kind); l.buy = offer(l); }); render(); });
+  $("m_date").addEventListener("change", e => { state.date = e.target.value; save(); });
+  $("m_shop").addEventListener("input", e => { state.shop = e.target.value; save(); });
+  $("m_cust").addEventListener("input", e => { state.cust = e.target.value; save(); });
+
+  // お客様控え：品目・品位・品名・重量／個数・買取金額だけを載せた印刷用の別ファイルを作る
+  function buildReceipt() {
+    const rows = state.lines.filter(l => l.buy > 0 || l.qty > 0);
+    const total = rows.reduce((a, l) => a + (l.buy || 0), 0);
+    const d = state.date ? state.date.split("-") : [];
+    const dateText = d.length === 3 ? `${+d[0]}年${+d[1]}月${+d[2]}日` : "";
+    const qtyText = l => l.qty ? `${(+l.qty).toLocaleString("ja-JP", { maximumFractionDigits: 2 })}${unitOf(l)}` : "";
+    const body = rows.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.kind)}</td><td>${esc(isMetal(l) ? l.grade : "")}</td><td>${esc(itemLabel(l) || "")}</td><td class="n">${esc(qtyText(l))}</td><td class="n">${fmt(l.buy)}円</td></tr>`).join("");
+    return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>買取明細書 ${esc(state.cust || "")}</title>
+<style>
+@page { size: A4 portrait; margin: 16mm 14mm; }
+* { box-sizing: border-box; }
+body { font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; color: #111; background: #fff; margin: 0; padding: 24px 16px; font-size: 13px; line-height: 1.6; }
+.sheet { max-width: 760px; margin: 0 auto; }
+h1 { text-align: center; font-size: 24px; letter-spacing: .5em; margin: 0 0 18px; padding-bottom: 8px; border-bottom: 3px double #111; }
+.head { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 16px; }
+.cust { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 16px; border-bottom: 1px solid #111; width: 20em; max-width: 100%; padding: 28px 4px 2px; }
+.cust .name { flex: 1; }
+.meta { text-align: right; font-size: 13px; }
+.meta div { margin-bottom: 2px; }
+.shop { font-size: 15px; font-weight: 700; margin-top: 6px; }
+.total { display: flex; justify-content: center; align-items: baseline; gap: 16px; border: 2px solid #111; padding: 10px 16px; margin: 6px 0 16px; }
+.total span { font-size: 14px; }
+.total b { font-size: 26px; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 1px solid #555; padding: 6px 8px; vertical-align: top; }
+th { background: #eee; font-weight: 700; font-size: 12px; }
+td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.c { text-align: center; width: 2.5em; }
+tfoot td { font-weight: 700; }
+.note { margin-top: 14px; font-size: 12px; }
+.toolbar { text-align: center; margin: 24px 0 0; }
+.toolbar button { font: inherit; font-size: 15px; padding: 8px 28px; border: 1px solid #111; background: #111; color: #fff; border-radius: 6px; cursor: pointer; }
+@media print { body { padding: 0; } .toolbar { display: none; } th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style></head><body><div class="sheet">
+<h1>買取明細書</h1>
+<div class="head">
+  <div class="cust"><span class="name">${esc(state.cust || "")}</span><span>様</span></div>
+  <div class="meta">${dateText ? `<div>買取日：${dateText}</div>` : ""}${state.shop ? `<div class="shop">${esc(state.shop)}</div>` : ""}</div>
+</div>
+<p>下記の品物を、以下の金額にて買い取りいたしました。</p>
+<div class="total"><span>買取金額合計</span><b>${fmt(total)}円</b><span>（${rows.length}点）</span></div>
+<table><thead><tr><th>No.</th><th>品目</th><th>品位</th><th>品名</th><th>重量・個数</th><th>買取金額</th></tr></thead>
+<tbody>${body}</tbody>
+<tfoot><tr><td colspan="5" style="text-align:right">合計</td><td class="n">${fmt(total)}円</td></tr></tfoot></table>
+<p class="note">金額はすべて税込です。</p>
+<div class="toolbar"><button type="button" onclick="window.print()">印刷する</button></div>
+</div></body></html>`;
+  }
+  (() => {
+    // アプリ版：お客様控えを画面に表示して、そのまま印刷する
+    const btn = $("btn-receipt");
+    btn.hidden = false; btn.textContent = "お客様控えを印刷";
+    btn.addEventListener("click", () => {
+      const html = buildReceipt();
+      const css = html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/@page[^}]*}/, "").replace(/\bbody\s*{/g, ".rb {").replace(/\bbody\b/g, ".rb");
+      const inner = html.match(/<body>([\s\S]*)<\/body>/)[1].replace(
+        /<div class="toolbar">[\s\S]*?<\/div>/,
+        '<div class="toolbar"><button type="button" data-a="print">印刷する</button> <button type="button" data-a="close" class="sub">閉じる</button></div>');
+      const host = document.createElement("div"); host.id = "rcpt";
+      const root = host.attachShadow({ mode: "open" });
+      root.innerHTML = `<style>${css} .toolbar .sub { background: #fff; color: #111; margin-left: 8px; }</style><div class="rb">${inner}</div>`;
+      const close = () => { host.remove(); document.body.classList.remove("printing"); };
+      root.querySelector('[data-a="print"]').addEventListener("click", () => window.print());
+      root.querySelector('[data-a="close"]').addEventListener("click", close);
+      document.body.appendChild(host); document.body.classList.add("printing");
+    });
+  })();
+  document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => { state.mode = b.dataset.m; render(); }));
+
+  load(); render();
+})();
+</script>
+<script>
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+</script>
+</body>
+</html>
